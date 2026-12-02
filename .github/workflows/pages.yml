@@ -36,6 +36,8 @@ jobs:
         run: node scripts/adapt-upstream.mjs upstream
       - name: Build and test
         working-directory: upstream
+        env:
+          VITE_MARKMUSE_INSTANCE: mark-zh
         run: |
           npm ci
           npm run build -- --base=/mark-zh/
