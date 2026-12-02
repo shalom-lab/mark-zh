@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  repository_dispatch:
+    types: [markmuse-deployed]
 
 permissions:
   contents: read
@@ -23,8 +25,18 @@ jobs:
         with:
           repository: shalom-lab/markmuse
           ref: master
+          fetch-depth: 0
           path: upstream
           persist-credentials: false
+      - name: Pin the tested MarkMuse revision
+        if: github.event_name == 'repository_dispatch'
+        working-directory: upstream
+        env:
+          UPSTREAM_SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          [[ "$UPSTREAM_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Missing or invalid MarkMuse commit"; exit 1; }
+          git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD || { echo "::error::Commit is not in MarkMuse master history"; exit 1; }
+          git checkout --detach "$UPSTREAM_SHA"
       - name: Record upstream revision
         run: echo "MarkMuse revision $(git -C upstream rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
