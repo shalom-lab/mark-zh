@@ -1,0 +1,61 @@
+name: Deploy MarkMuse to Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out MarkMuse
+        uses: actions/checkout@v4
+        with:
+          repository: shalom-lab/markmuse
+          ref: master
+          path: upstream
+          persist-credentials: false
+      - name: Record upstream revision
+        run: echo "MarkMuse revision $(git -C upstream rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: upstream/package-lock.json
+      - name: Adapt site paths in the temporary checkout
+        run: node scripts/adapt-upstream.mjs upstream
+      - name: Build and test
+        working-directory: upstream
+        run: |
+          npm ci
+          npm run build -- --base=/mark-zh/
+          npm run test:safety
+          test ! -e dist/CNAME
+          grep -q '/mark-zh/assets/' dist/index.html
+          grep -Fq 'window.location.replace(`/mark-zh/${search}${hash}`)' dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: upstream/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
